@@ -1,0 +1,655 @@
+alias: Máy giặt - Thông báo chu trình, hoàn thành và lỗi
+description: >
+  Theo dõi máy giặt từ lúc bắt đầu Washing, thông báo khi chuyển chu trình, tính
+  thời gian giặt thực tế khi hoàn thành và thông báo khi có lỗi.
+triggers:
+  - trigger: state
+    entity_id:
+      - sensor.mibx5_f29gl_d26c_run_status
+    id: run_status
+  - trigger: state
+    entity_id:
+      - sensor.mibx5_f29gl_d26c_device_fault
+    id: fault
+conditions: []
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: run_status
+          - condition: template
+            value_template: |
+              {{ trigger.to_state is not none
+                 and trigger.to_state.state not in
+                 ['not run', 'unknown', 'unavailable', 'none', ''] }}
+        sequence:
+          - variables:
+              trang_thai: '{{ trigger.to_state.state }}'
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: |
+                      {{ trang_thai == 'weighing'
+                         and trigger.from_state is not none
+                         and trigger.from_state.state == 'not run' }}
+                sequence:
+                  - delay:
+                      seconds: 2
+                  - variables:
+                      thoi_gian_con_lai: >
+                        {% set s = states('sensor.mibx5_f29gl_d26c_left_time')
+                        %} {% if s in ['unknown', 'unavailable', 'none', ''] %}
+                          Đang cập nhật
+                        {% else %}
+                          {% set p = s | int(0) %}
+                          {% if p >= 60 %}
+                            {{ '%02d:%02d' | format(p // 60, p % 60) }} giờ
+                          {% else %}
+                            {{ p }} phút
+                          {% endif %}
+                        {% endif %}
+                      thoi_gian_hien_tai: |
+                        {{ now().strftime('%H:%M %d/%m/%Y') }}
+                  - action: zalo_bot.send_message
+                    metadata: {}
+                    data:
+                      type: '1'
+                      message: >-
+                        🧺 **Máy giặt bắt đầu chu trình**
+
+                        ------------------
+
+                        ⚖️ Chu trình: **Cân khối lượng**
+
+                        ⏳ Thời gian còn lại: **{{ thoi_gian_con_lai }}**
+
+                        🕘 Thời gian: **{{ thoi_gian_hien_tai }}**
+
+
+                        ------------------
+
+                        🔋 Dòng điện: **{{
+                        states('sensor.tongou_may_giat_t4_current_2') }} {{
+                        state_attr('sensor.tongou_may_giat_t4_current_2',
+                        'unit_of_measurement') or 'A' }}**
+
+                        🔌 Điện áp: **{{
+                        states('sensor.tongou_may_giat_t4_voltage_2') }} {{
+                        state_attr('sensor.tongou_may_giat_t4_voltage_2',
+                        'unit_of_measurement') or 'V' }}**
+
+                        ⚡ Công suất: **{{
+                        states('sensor.tongou_may_giat_t4_power_2') }} {{
+                        state_attr('sensor.tongou_may_giat_t4_power_2',
+                        'unit_of_measurement') or 'W' }}**
+
+
+                        ⚡ Tiêu thụ hôm nay: **{{
+
+                        states('sensor.tongou_may_giat_t4_daily_consumption_1')
+
+                        }} {{
+
+                        state_attr('sensor.tongou_may_giat_t4_daily_consumption_1',
+
+                        'unit_of_measurement') or 'kWh' }}**
+
+                        📊 Tiêu thụ tháng này: **{{
+
+                        states('sensor.tongou_may_giat_t4_monthly_consumption_1')
+
+                        }} {{
+
+                        state_attr('sensor.tongou_may_giat_t4_monthly_consumption_1',
+
+                        'unit_of_measurement') or 'kWh' }}**
+                      thread_id: '3806039893802299300'
+                      account_selection: '+84376861184'
+              - conditions:
+                  - condition: template
+                    value_template: |
+                      {{ trang_thai == 'washing' }}
+                sequence:
+                  - action: input_datetime.set_datetime
+                    target:
+                      entity_id: input_datetime.may_giat_thoi_gian_bat_dau
+                    data:
+                      timestamp: '{{ now().timestamp() }}'
+                  - action: input_boolean.turn_on
+                    target:
+                      entity_id: input_boolean.may_giat_dang_theo_doi_chu_trinh
+                  - delay:
+                      seconds: 2
+                  - variables:
+                      phut_con_lai: |
+                        {{ states('sensor.mibx5_f29gl_d26c_left_time')
+                           | int(0) }}
+                      thoi_gian_con_lai: |
+                        {% set p =
+                          states('sensor.mibx5_f29gl_d26c_left_time')
+                          | int(0)
+                        %} {% if p >= 60 %}
+                          {{ '%02d:%02d' | format(p // 60, p % 60) }} giờ
+                        {% else %}
+                          {{ p }} phút
+                        {% endif %}
+                      thoi_gian_hien_tai: |
+                        {{ now().strftime('%H:%M %d/%m/%Y') }}
+                  - action: zalo_bot.send_message
+                    metadata: {}
+                    data:
+                      type: '1'
+                      message: >-
+                        🧺 **Máy giặt bắt đầu**
+
+                        ------------------
+
+                        🔄 Chu trình: **Giặt**
+
+                        ⏳ Thời gian còn lại: **{{ thoi_gian_con_lai }}**
+
+                        🕘 Thời gian: **{{ thoi_gian_hien_tai }}**
+
+
+                        ------------------
+
+                        🔋 Dòng điện: **{{
+                        states('sensor.tongou_may_giat_t4_current_2') }} {{
+                        state_attr('sensor.tongou_may_giat_t4_current_2',
+                        'unit_of_measurement') or 'A' }}**
+
+                        🔌 Điện áp: **{{
+                        states('sensor.tongou_may_giat_t4_voltage_2') }} {{
+                        state_attr('sensor.tongou_may_giat_t4_voltage_2',
+                        'unit_of_measurement') or 'V' }}**
+
+                        ⚡ Công suất: **{{
+                        states('sensor.tongou_may_giat_t4_power_2') }} {{
+                        state_attr('sensor.tongou_may_giat_t4_power_2',
+                        'unit_of_measurement') or 'W' }}**
+                      thread_id: '3806039893802299300'
+                      account_selection: '+84376861184'
+              - conditions:
+                  - condition: template
+                    value_template: |
+                      {{ trang_thai == 'rinsing' }}
+                  - condition: state
+                    entity_id: input_boolean.may_giat_dang_theo_doi_chu_trinh
+                    state: 'on'
+                sequence:
+                  - delay:
+                      seconds: 2
+                  - variables:
+                      thoi_gian_con_lai: |
+                        {% set p =
+                          states('sensor.mibx5_f29gl_d26c_left_time')
+                          | int(0)
+                        %} {% if p >= 60 %}
+                          {{ '%02d:%02d' | format(p // 60, p % 60) }} giờ
+                        {% else %}
+                          {{ p }} phút
+                        {% endif %}
+                      thoi_gian_hien_tai: |
+                        {{ now().strftime('%H:%M %d/%m/%Y') }}
+                  - action: zalo_bot.send_message
+                    metadata: {}
+                    data:
+                      type: '1'
+                      message: >-
+                        🧺 **Máy giặt chuyển chu trình**
+
+                        ------------------
+
+                        💧 Chu trình: **Xả**
+
+                        ⏳ Thời gian còn lại: **{{ thoi_gian_con_lai }}**
+
+                        🕘 Thời gian: **{{ thoi_gian_hien_tai }}**
+
+
+                        ------------------
+
+                        🔋 Dòng điện: **{{
+                        states('sensor.tongou_may_giat_t4_current_2') }} {{
+                        state_attr('sensor.tongou_may_giat_t4_current_2',
+                        'unit_of_measurement') or 'A' }}**
+
+                        🔌 Điện áp: **{{
+                        states('sensor.tongou_may_giat_t4_voltage_2') }} {{
+                        state_attr('sensor.tongou_may_giat_t4_voltage_2',
+                        'unit_of_measurement') or 'V' }}**
+
+                        ⚡ Công suất: **{{
+                        states('sensor.tongou_may_giat_t4_power_2') }} {{
+                        state_attr('sensor.tongou_may_giat_t4_power_2',
+                        'unit_of_measurement') or 'W' }}**
+                      thread_id: '3806039893802299300'
+                      account_selection: '+84376861184'
+              - conditions:
+                  - condition: template
+                    value_template: |
+                      {{ trang_thai == 'spinning' }}
+                  - condition: state
+                    entity_id: input_boolean.may_giat_dang_theo_doi_chu_trinh
+                    state: 'on'
+                sequence:
+                  - delay:
+                      seconds: 2
+                  - variables:
+                      thoi_gian_con_lai: |
+                        {% set p =
+                          states('sensor.mibx5_f29gl_d26c_left_time')
+                          | int(0)
+                        %} {% if p >= 60 %}
+                          {{ '%02d:%02d' | format(p // 60, p % 60) }} giờ
+                        {% else %}
+                          {{ p }} phút
+                        {% endif %}
+                      thoi_gian_hien_tai: |
+                        {{ now().strftime('%H:%M %d/%m/%Y') }}
+                  - action: zalo_bot.send_message
+                    metadata: {}
+                    data:
+                      type: '1'
+                      message: >-
+                        🧺 **Máy giặt chuyển chu trình**
+
+                        ------------------
+
+                        🌀 Chu trình: **Vắt**
+
+                        ⏳ Thời gian còn lại: **{{ thoi_gian_con_lai }}**
+
+                        🕘 Thời gian: **{{ thoi_gian_hien_tai }}**
+
+
+                        ------------------
+
+                        🔋 Dòng điện: **{{
+                        states('sensor.tongou_may_giat_t4_current_2') }} {{
+                        state_attr('sensor.tongou_may_giat_t4_current_2',
+                        'unit_of_measurement') or 'A' }}**
+
+                        🔌 Điện áp: **{{
+                        states('sensor.tongou_may_giat_t4_voltage_2') }} {{
+                        state_attr('sensor.tongou_may_giat_t4_voltage_2',
+                        'unit_of_measurement') or 'V' }}**
+
+                        ⚡ Công suất: **{{
+                        states('sensor.tongou_may_giat_t4_power_2') }} {{
+                        state_attr('sensor.tongou_may_giat_t4_power_2',
+                        'unit_of_measurement') or 'W' }}**
+                      thread_id: '3806039893802299300'
+                      account_selection: '+84376861184'
+              - conditions:
+                  - condition: template
+                    value_template: |
+                      {{ trang_thai == 'drying' }}
+                  - condition: state
+                    entity_id: input_boolean.may_giat_dang_theo_doi_chu_trinh
+                    state: 'on'
+                sequence:
+                  - delay:
+                      seconds: 2
+                  - variables:
+                      thoi_gian_con_lai: |
+                        {% set p =
+                          states('sensor.mibx5_f29gl_d26c_left_time')
+                          | int(0)
+                        %} {% if p >= 60 %}
+                          {{ '%02d:%02d' | format(p // 60, p % 60) }} giờ
+                        {% else %}
+                          {{ p }} phút
+                        {% endif %}
+                      thoi_gian_hien_tai: |
+                        {{ now().strftime('%H:%M %d/%m/%Y') }}
+                  - action: zalo_bot.send_message
+                    metadata: {}
+                    data:
+                      type: '1'
+                      message: >-
+                        🧺 **Máy giặt chuyển chu trình**
+
+                        ------------------
+
+                        ♨️ Chu trình: **Sấy**
+
+                        ⏳ Thời gian còn lại: **{{ thoi_gian_con_lai }}**
+
+                        🕘 Thời gian: **{{ thoi_gian_hien_tai }}**
+
+
+                        ------------------
+
+                        🔋 Dòng điện: **{{
+                        states('sensor.tongou_may_giat_t4_current_2') }} {{
+                        state_attr('sensor.tongou_may_giat_t4_current_2',
+                        'unit_of_measurement') or 'A' }}**
+
+                        🔌 Điện áp: **{{
+                        states('sensor.tongou_may_giat_t4_voltage_2') }} {{
+                        state_attr('sensor.tongou_may_giat_t4_voltage_2',
+                        'unit_of_measurement') or 'V' }}**
+
+                        ⚡ Công suất: **{{
+                        states('sensor.tongou_may_giat_t4_power_2') }} {{
+                        state_attr('sensor.tongou_may_giat_t4_power_2',
+                        'unit_of_measurement') or 'W' }}**
+                      thread_id: '3806039893802299300'
+                      account_selection: '+84376861184'
+              - conditions:
+                  - condition: template
+                    value_template: |
+                      {{ trang_thai == 'cooling after drying' }}
+                  - condition: state
+                    entity_id: input_boolean.may_giat_dang_theo_doi_chu_trinh
+                    state: 'on'
+                sequence:
+                  - delay:
+                      seconds: 2
+                  - variables:
+                      thoi_gian_con_lai: |
+                        {% set p =
+                          states('sensor.mibx5_f29gl_d26c_left_time')
+                          | int(0)
+                        %} {% if p >= 60 %}
+                          {{ '%02d:%02d' | format(p // 60, p % 60) }} giờ
+                        {% else %}
+                          {{ p }} phút
+                        {% endif %}
+                      thoi_gian_hien_tai: |
+                        {{ now().strftime('%H:%M %d/%m/%Y') }}
+                  - action: zalo_bot.send_message
+                    metadata: {}
+                    data:
+                      type: '1'
+                      message: >-
+                        🧺 **Máy giặt chuyển chu trình**
+
+                        ------------------
+
+                        ❄️ Chu trình: **Làm nguội sau sấy**
+
+                        ⏳ Thời gian còn lại: **{{ thoi_gian_con_lai }}**
+
+                        🕘 Thời gian: **{{ thoi_gian_hien_tai }}**
+
+
+                        ------------------
+
+                        🔋 Dòng điện: **{{
+                        states('sensor.tongou_may_giat_t4_current_2') }} {{
+                        state_attr('sensor.tongou_may_giat_t4_current_2',
+                        'unit_of_measurement') or 'A' }}**
+
+                        🔌 Điện áp: **{{
+                        states('sensor.tongou_may_giat_t4_voltage_2') }} {{
+                        state_attr('sensor.tongou_may_giat_t4_voltage_2',
+                        'unit_of_measurement') or 'V' }}**
+
+                        ⚡ Công suất: **{{
+                        states('sensor.tongou_may_giat_t4_power_2') }} {{
+                        state_attr('sensor.tongou_may_giat_t4_power_2',
+                        'unit_of_measurement') or 'W' }}**
+                      thread_id: '3806039893802299300'
+                      account_selection: '+84376861184'
+              - conditions:
+                  - condition: template
+                    value_template: |
+                      {{ trang_thai == 'steam sterilization' }}
+                  - condition: state
+                    entity_id: input_boolean.may_giat_dang_theo_doi_chu_trinh
+                    state: 'on'
+                sequence:
+                  - delay:
+                      seconds: 2
+                  - variables:
+                      thoi_gian_con_lai: |
+                        {% set p =
+                          states('sensor.mibx5_f29gl_d26c_left_time')
+                          | int(0)
+                        %} {% if p >= 60 %}
+                          {{ '%02d:%02d' | format(p // 60, p % 60) }} giờ
+                        {% else %}
+                          {{ p }} phút
+                        {% endif %}
+                      thoi_gian_hien_tai: |
+                        {{ now().strftime('%H:%M %d/%m/%Y') }}
+                  - action: zalo_bot.send_message
+                    metadata: {}
+                    data:
+                      type: '1'
+                      message: >-
+                        🧺 **Máy giặt chuyển chu trình**
+
+                        ------------------
+
+                        ♨️ Chu trình: **Khử khuẩn bằng hơi nước**
+
+                        ⏳ Thời gian còn lại: **{{ thoi_gian_con_lai }}**
+
+                        🕘 Thời gian: **{{ thoi_gian_hien_tai }}**
+
+
+                        ------------------
+
+                        🔋 Dòng điện: **{{
+                        states('sensor.tongou_may_giat_t4_current_2') }} {{
+                        state_attr('sensor.tongou_may_giat_t4_current_2',
+                        'unit_of_measurement') or 'A' }}**
+
+                        🔌 Điện áp: **{{
+                        states('sensor.tongou_may_giat_t4_voltage_2') }} {{
+                        state_attr('sensor.tongou_may_giat_t4_voltage_2',
+                        'unit_of_measurement') or 'V' }}**
+
+                        ⚡ Công suất: **{{
+                        states('sensor.tongou_may_giat_t4_power_2') }} {{
+                        state_attr('sensor.tongou_may_giat_t4_power_2',
+                        'unit_of_measurement') or 'W' }}**
+                      thread_id: '3806039893802299300'
+                      account_selection: '+84376861184'
+              - conditions:
+                  - condition: template
+                    value_template: |
+                      {{ trang_thai == 'clothing care' }}
+                  - condition: state
+                    entity_id: input_boolean.may_giat_dang_theo_doi_chu_trinh
+                    state: 'on'
+                sequence:
+                  - delay:
+                      seconds: 2
+                  - variables:
+                      thoi_gian_con_lai: |
+                        {% set p =
+                          states('sensor.mibx5_f29gl_d26c_left_time')
+                          | int(0)
+                        %} {% if p >= 60 %}
+                          {{ '%02d:%02d' | format(p // 60, p % 60) }} giờ
+                        {% else %}
+                          {{ p }} phút
+                        {% endif %}
+                      thoi_gian_hien_tai: |
+                        {{ now().strftime('%H:%M %d/%m/%Y') }}
+                  - action: zalo_bot.send_message
+                    metadata: {}
+                    data:
+                      type: '1'
+                      message: >-
+                        🧺 **Máy giặt chuyển chu trình**
+
+                        ------------------
+
+                        👕 Chu trình: **Chăm sóc quần áo**
+
+                        ⏳ Thời gian còn lại: **{{ thoi_gian_con_lai }}**
+
+                        🕘 Thời gian: **{{ thoi_gian_hien_tai }}**
+
+
+                        ------------------
+
+                        🔋 Dòng điện: **{{
+                        states('sensor.tongou_may_giat_t4_current_2') }} {{
+                        state_attr('sensor.tongou_may_giat_t4_current_2',
+                        'unit_of_measurement') or 'A' }}**
+
+                        🔌 Điện áp: **{{
+                        states('sensor.tongou_may_giat_t4_voltage_2') }} {{
+                        state_attr('sensor.tongou_may_giat_t4_voltage_2',
+                        'unit_of_measurement') or 'V' }}**
+
+                        ⚡ Công suất: **{{
+                        states('sensor.tongou_may_giat_t4_power_2') }} {{
+                        state_attr('sensor.tongou_may_giat_t4_power_2',
+                        'unit_of_measurement') or 'W' }}**
+                      thread_id: '3806039893802299300'
+                      account_selection: '+84376861184'
+              - conditions:
+                  - condition: template
+                    value_template: |
+                      {{ trang_thai == 'washing completed' }}
+                  - condition: state
+                    entity_id: input_boolean.may_giat_dang_theo_doi_chu_trinh
+                    state:
+                      - 'on'
+                sequence:
+                  - delay:
+                      hours: 0
+                      minutes: 0
+                      seconds: 10
+                      milliseconds: 0
+                  - variables:
+                      bat_dau_timestamp: |
+                        {{ as_timestamp(
+                          states('input_datetime.may_giat_thoi_gian_bat_dau')
+                        ) }}
+                      ket_thuc_timestamp: |
+                        {{ now().timestamp() }}
+                      tong_giay: |
+                        {{ [
+                          (
+                            now().timestamp()
+                            -
+                            as_timestamp(
+                              states('input_datetime.may_giat_thoi_gian_bat_dau')
+                            )
+                          ) | int(0),
+                          0
+                        ] | max }}
+                      tong_phut: |
+                        {{ (
+                          (
+                            now().timestamp()
+                            -
+                            as_timestamp(
+                              states('input_datetime.may_giat_thoi_gian_bat_dau')
+                            )
+                          ) / 60
+                        ) | round(0) | int }}
+                      thoi_gian_thuc_te: |
+                        {% set p = (
+                          (
+                            now().timestamp()
+                            -
+                            as_timestamp(
+                              states('input_datetime.may_giat_thoi_gian_bat_dau')
+                            )
+                          ) / 60
+                        ) | round(0) | int %} {% if p >= 60 %}
+                          {{ '%02d:%02d' | format(p // 60, p % 60) }} giờ
+                        {% else %}
+                          {{ p }} phút
+                        {% endif %}
+                      bat_dau_text: |
+                        {{ as_datetime(
+                          states('input_datetime.may_giat_thoi_gian_bat_dau')
+                        ).strftime('%H:%M %d/%m/%Y') }}
+                      ket_thuc_text: |
+                        {{ now().strftime('%H:%M %d/%m/%Y') }}
+                  - action: zalo_bot.send_message
+                    metadata: {}
+                    data:
+                      type: '1'
+                      message: |-
+                        ✅ **Máy giặt đã hoàn thành**
+                        ---------------------------
+                        ✅ Chu trình: **Hoàn tất**
+                        ▶️ Bắt đầu: **{{ bat_dau_text }}**
+                        🏁 Kết thúc: **{{ ket_thuc_text }}**
+                        ⏱️ Thời gian giặt thực tế: **{{ thoi_gian_thuc_te }}**
+
+                          ---------------------------
+                          🔢 Số lần đã giặt: **{{ states('sensor.mibx5_f29gl_d26c_has_washed_times') }} {{ state_attr('sensor.mibx5_f29gl_d26c_has_washed_times', 'unit_of_measurement') or 'lần' }}**
+                          💧 Lượng nước tiêu thụ: **{{ states('sensor.mibx5_f29gl_d26c_water_consumption') }} {{ state_attr('sensor.mibx5_f29gl_d26c_water_consumption', 'unit_of_measurement') or 'L' }}**
+                          ⚡ Điện năng tiêu thụ: **{{ states('sensor.mibx5_f29gl_d26c_power_consumption') }} {{ state_attr('sensor.mibx5_f29gl_d26c_power_consumption', 'unit_of_measurement') or 'kWh' }}**
+
+                          ---------------------------
+                          🔋 Dòng điện: **{{ states('sensor.tongou_may_giat_t4_current_2') }} {{ state_attr('sensor.tongou_may_giat_t4_current_2', 'unit_of_measurement') or 'A' }}**
+                          🔌 Điện áp: **{{ states('sensor.tongou_may_giat_t4_voltage_2') }} {{ state_attr('sensor.tongou_may_giat_t4_voltage_2', 'unit_of_measurement') or 'V' }}**
+                          ⚡ Công suất: **{{ states('sensor.tongou_may_giat_t4_power_2') }} {{ state_attr('sensor.tongou_may_giat_t4_power_2', 'unit_of_measurement') or 'W' }}**
+
+                          ---------------------------
+                          📅 Tiêu thụ hôm nay: **{{ states('sensor.tongou_may_giat_t4_daily_consumption_1') }} {{ state_attr('sensor.tongou_may_giat_t4_daily_consumption_1', 'unit_of_measurement') or 'kWh' }}**
+                          📊 Tiêu thụ tháng này: **{{ states('sensor.tongou_may_giat_t4_monthly_consumption_1') }} {{ state_attr('sensor.tongou_may_giat_t4_monthly_consumption_1', 'unit_of_measurement') or 'kWh' }}**
+                      thread_id: '3806039893802299300'
+                      account_selection: '+84376861184'
+                  - action: tts.speak
+                    metadata: {}
+                    target:
+                      entity_id: tts.wyoming_vietnamese
+                    data:
+                      cache: true
+                      media_player_entity_id: '{{states(''sensor.speaker_to_room_status'')}}'
+                      message: >-
+                        Đã giặt xong. Bắt đầu lúc {{ bat_dau_text }}. Kết thúc
+                        lúc {{ ket_thuc_text }}. Thời gian giặt thực tế là {{
+                        thoi_gian_thuc_te }}. Tiêu thụ  hết
+                        {{states('sensor.tongou_may_giat_t4_daily_consumption_1')}}
+                        số điện.
+                      language: vi
+                      options:
+                        voice: maichi
+                  - action: input_boolean.turn_off
+                    target:
+                      entity_id: input_boolean.may_giat_dang_theo_doi_chu_trinh
+                    data: {}
+      - conditions:
+          - condition: trigger
+            id: fault
+          - condition: template
+            value_template: |
+              {{ trigger.to_state is not none
+                 and trigger.to_state.state not in
+                 [
+                   'no faults',
+                   'unknown',
+                   'unavailable',
+                   'none',
+                   ''
+                 ] }}
+        sequence:
+          - variables:
+              ten_loi: |
+                {{ trigger.to_state.state }}
+              ma_loi: |
+                {{ state_attr(
+                  'sensor.mibx5_f29gl_d26c_device_fault',
+                  'washer.fault'
+                ) }}
+              thoi_gian_hien_tai: |
+                {{ now().strftime('%H:%M %d/%m/%Y') }}
+          - action: zalo_bot.send_message
+            metadata: {}
+            data:
+              type: '1'
+              message: |-
+                ⚠️ **Máy giặt phát hiện lỗi**
+                ------------------
+                ⚠️ Lỗi: **{{ ten_loi }}**
+                🔧 Mã lỗi: **{{ ma_loi }}**
+                🕘 Thời gian: **{{ thoi_gian_hien_tai }}**
+              account_selection: '+84376861184'
+              thread_id: '3806039893802299300'
+mode: queued
+max: 20
