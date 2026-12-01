@@ -1,0 +1,452 @@
+alias: Máy giặt Mijia - Thông báo đầy đủ trạng thái
+description: >-
+  Theo dõi đầy đủ máy giặt Mijia mibx5.washer.f29gl: bắt đầu, giặt sơ,
+  ngâm, giặt, xả, vắt, sấy, làm nguội, hơi nước, thổi/lắc, tạm dừng,
+  hoàn tất, cửa và lỗi.
+triggers:
+  - trigger: state
+    entity_id: sensor.mibx5_f29gl_d26c_run_status
+    id: run_status
+  - trigger: state
+    entity_id: sensor.mibx5_f29gl_d26c_washer
+    id: washer_status
+  - trigger: state
+    entity_id: sensor.mibx5_f29gl_d26c_device_fault
+    id: fault
+  - trigger: state
+    entity_id: sensor.mibx5_f29gl_d26c_door_state
+    id: door
+conditions: []
+actions:
+  - variables:
+      run_status: >-
+        {{ states('sensor.mibx5_f29gl_d26c_run_status') | lower | trim
+           | replace('-', ' ') | replace('_', ' ') }}
+      previous_run_status: >-
+        {{ trigger.from_state.state | lower | trim | replace('-', ' ') | replace('_', ' ')
+           if trigger.from_state is not none else '' }}
+      washer_status: "{{ states('sensor.mibx5_f29gl_d26c_washer') | lower | trim }}"
+      previous_washer_status: >-
+        {{ trigger.from_state.state | lower | trim
+           if trigger.from_state is not none else '' }}
+      door_status: "{{ states('sensor.mibx5_f29gl_d26c_door_state') | lower | trim }}"
+      previous_door_status: >-
+        {{ trigger.from_state.state | lower | trim
+           if trigger.from_state is not none else '' }}
+      fault_status: "{{ states('sensor.mibx5_f29gl_d26c_device_fault') | lower | trim }}"
+      previous_fault_status: >-
+        {{ trigger.from_state.state | lower | trim
+           if trigger.from_state is not none else '' }}
+      left_time: "{{ states('sensor.mibx5_f29gl_d26c_left_time') | trim }}"
+      program_status: "{{ states('select.mibx5_f29gl_d26c_mode') | trim }}"
+      temperature_status: "{{ states('select.mibx5_f29gl_d26c_target_temperature') | trim }}"
+      spin_speed_status: "{{ states('select.mibx5_f29gl_d26c_spin_speed') | trim }}"
+      tracking_enabled: "{{ is_state('input_boolean.may_giat_dang_theo_doi_chu_trinh', 'on') }}"
+
+  - variables:
+      door_group: >-
+        {% set d = door_status %}
+        {% if d == 'open' %}open
+        {% elif d in ['closed and can not be opened', 'unopenable and dry',
+                      'unopenable and high water temperature',
+                      'unopenable and high water level',
+                      'unopenable and high speed level', 'locked'] %}locked
+        {% elif d in ['closed and can be opened', 'closed', 'close and can be opened'] %}closed
+        {% else %}unknown{% endif %}
+      previous_door_group: >-
+        {% set d = previous_door_status %}
+        {% if d == 'open' %}open
+        {% elif d in ['closed and can not be opened', 'unopenable and dry',
+                      'unopenable and high water temperature',
+                      'unopenable and high water level',
+                      'unopenable and high speed level', 'locked'] %}locked
+        {% elif d in ['closed and can be opened', 'closed', 'close and can be opened'] %}closed
+        {% else %}unknown{% endif %}
+      fault_active: >-
+        {{ fault_status not in ['', 'unknown', 'unavailable', 'none', 'null',
+                                'no faults', 'no fault', 'normal', '0'] }}
+      previous_fault_active: >-
+        {{ previous_fault_status not in ['', 'unknown', 'unavailable', 'none', 'null',
+                                         'no faults', 'no fault', 'normal', '0'] }}
+      status_label: >-
+        {% set labels = {
+          'weighing': 'Cân đồ',
+          'prewashing': 'Giặt sơ',
+          'soaking': 'Ngâm',
+          'washing': 'Giặt',
+          'anti crease soaking': 'Ngâm chống nhăn',
+          'rinsing': 'Xả',
+          'spinning': 'Vắt',
+          'drying': 'Sấy',
+          'cooling after drying': 'Làm nguội sau sấy',
+          'waiting blow and shake': 'Chờ thổi và lắc',
+          'blowing and shaking': 'Thổi và lắc',
+          'steam sterilization': 'Khử trùng bằng hơi nước',
+          'clothing care': 'Chăm sóc quần áo',
+          'washing completed': 'Hoàn tất',
+          'clean cavity completed': 'Vệ sinh lồng giặt hoàn tất',
+          'performing scheduled task': 'Đang chờ lịch',
+          'delay': 'Đã hẹn giờ',
+          'not run': 'Chưa chạy',
+          'paused': 'Tạm dừng'
+        } %}
+        {{ labels.get(run_status, run_status | replace('_', ' ') | title) }}
+      status_icon: >-
+        {% set icons = {
+          'weighing': '⚖️', 'prewashing': '🫧', 'soaking': '💧',
+          'washing': '🔄', 'anti crease soaking': '👕', 'rinsing': '💧',
+          'spinning': '🌀', 'drying': '♨️', 'cooling after drying': '❄️',
+          'waiting blow and shake': '⏳', 'blowing and shaking': '💨',
+          'steam sterilization': '♨️', 'clothing care': '👕',
+          'washing completed': '✅', 'clean cavity completed': '🧼',
+          'performing scheduled task': '⏳', 'delay': '⏳'
+        } %}
+        {{ icons.get(run_status, '🧺') }}
+      door_label: >-
+        {% set labels = {
+          'open': 'Đang mở',
+          'closed': 'Đã đóng, có thể mở',
+          'locked': 'Đã khóa an toàn',
+          'unknown': 'Chưa rõ'
+        } %}
+        {{ labels.get(door_group, 'Chưa rõ') }}
+      time_left_text: >-
+        {% set p = left_time | int(-1) %}
+        {% if p < 0 %}Chưa cập nhật
+        {% elif p == 0 %}0 phút
+        {% elif p >= 60 %}
+          {{ p // 60 }} giờ{% if p % 60 > 0 %} {{ p % 60 }} phút{% endif %}
+        {% else %}{{ p }} phút{% endif %}
+      program_text: >-
+        {% set p = program_status | lower | trim %}
+        {% set labels = {
+          'smart': 'Smart Wash', 'smart wash': 'Smart Wash', 'mixture': 'Hỗn hợp',
+          'quick': 'Giặt nhanh', 'delicate': 'Đồ mỏng', 'heavy wash': 'Giặt mạnh',
+          'rinse & spin': 'Xả + Vắt', 'spin only': 'Chỉ vắt', 'intensive': 'Giặt tăng cường',
+          'tub clean': 'Vệ sinh lồng giặt', 'wool': 'Đồ len', 'down': 'Đồ lông vũ',
+          'cotton': 'Cotton', 'synthetic': 'Sợi tổng hợp', 'high temp': 'Nhiệt độ cao',
+          'waterproof': 'Đồ chống nước', 'aromatherapy': 'Hương thơm', 'cold wash': 'Giặt lạnh',
+          'my time': 'Thời gian riêng', 'underwear': 'Đồ lót', 'hygiene': 'Vệ sinh',
+          'refresh': 'Làm mới', 'wash & dry': 'Giặt + Sấy', 'dry only': 'Chỉ sấy',
+          'shirt': 'Áo sơ mi', 'eco 40-60': 'Eco 40–60', '20℃': '20°C',
+          'favourite': 'Yêu thích', 'sneakers': 'Giày', 'sports': 'Đồ thể thao',
+          'new clothes': 'Đồ mới', 'silk': 'Đồ lụa', 'jeans': 'Quần jean',
+          'baby care': 'Đồ trẻ em', 'headscarf': 'Khăn trùm đầu'
+        } %}
+        {% if p in ['', 'unknown', 'unavailable', 'none', 'null'] %}
+          Chưa cập nhật
+        {% else %}{{ labels.get(p, program_status) }}{% endif %}
+      temperature_text: >-
+        {% if temperature_status | lower | trim in ['', 'unknown', 'unavailable', 'none', 'null'] %}
+          Chưa cập nhật
+        {% else %}{{ temperature_status }} °C{% endif %}
+      spin_speed_text: >-
+        {% if spin_speed_status | lower | trim in ['', 'unknown', 'unavailable', 'none', 'null'] %}
+          Chưa cập nhật
+        {% else %}{{ spin_speed_status }} vòng/phút{% endif %}
+      dong_dien: >-
+        {% set v = states('sensor.tongou_may_giat_t4_current_2') %}
+        {{ v if v not in ['unknown', 'unavailable', 'none', ''] else 'Chưa cập nhật' }} {{ state_attr('sensor.tongou_may_giat_t4_current_2', 'unit_of_measurement') or 'A' }}
+      dien_ap: >-
+        {% set v = states('sensor.tongou_may_giat_t4_voltage_2') %}
+        {{ v if v not in ['unknown', 'unavailable', 'none', ''] else 'Chưa cập nhật' }} {{ state_attr('sensor.tongou_may_giat_t4_voltage_2', 'unit_of_measurement') or 'V' }}
+      cong_suat: >-
+        {% set v = states('sensor.tongou_may_giat_t4_power_2') %}
+        {{ v if v not in ['unknown', 'unavailable', 'none', ''] else 'Chưa cập nhật' }} {{ state_attr('sensor.tongou_may_giat_t4_power_2', 'unit_of_measurement') or 'W' }}
+      is_new_cycle: >-
+        {{ not is_state('input_boolean.may_giat_dang_theo_doi_chu_trinh', 'on')
+           and ((trigger.id == 'run_status' and run_status in [
+             'weighing', 'prewashing', 'soaking', 'washing', 'rinsing',
+             'spinning', 'drying', 'cooling after drying',
+             'waiting blow and shake', 'blowing and shaking',
+             'steam sterilization', 'clothing care', 'anti crease soaking'
+           ]) or (trigger.id == 'washer_status' and washer_status == 'busy')) }}
+      thong_bao_chu_trinh: |-
+        {% if is_new_cycle | bool %}
+        🧺 **Máy giặt Mijia bắt đầu chu trình**
+        {% else %}
+        🔄 **Máy giặt Mijia chuyển trạng thái**
+        {% endif %}
+        ---------------------------
+        {{ status_icon }} Trạng thái: **{{ status_label }}**
+        ⏳ Còn lại: **{{ time_left_text }}**
+        📋 Chương trình: **{{ program_text }}**
+        🌡️ Nhiệt độ: **{{ temperature_text }}**
+        🌀 Tốc độ vắt: **{{ spin_speed_text }}**
+        🚪 Cửa: **{{ door_label }}**
+
+        🔋 Dòng điện: **{{ dong_dien }}**
+        🔌 Điện áp: **{{ dien_ap }}**
+        ⚡ Công suất: **{{ cong_suat }}**
+        🕘 Thời gian: **{{ now().strftime('%H:%M %d/%m/%Y') }}**
+
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: >-
+              {{ trigger.id == 'fault' and not (fault_active | bool)
+                 and (previous_fault_active | bool) }}
+        sequence:
+          - action: zalo_bot.send_message
+            data:
+              type: '1'
+              message: |-
+                ✅ **Máy giặt Mijia đã hết lỗi**
+                ---------------------------
+                Trạng thái lỗi hiện tại: **{{ fault_status }}**
+                🕘 Thời gian: **{{ now().strftime('%H:%M %d/%m/%Y') }}**
+              thread_id: '3806039893802299300'
+              account_selection: '+84376861184'
+
+      - conditions:
+          - condition: template
+            value_template: "{{ trigger.id == 'fault' and (fault_active | bool) }}"
+        sequence:
+          - variables:
+              ten_loi: "{{ trigger.to_state.state }}"
+              ma_loi: >-
+                {% set a = trigger.to_state.attributes %}
+                {{ a.get('code') or a.get('error_code') or a.get('fault_code')
+                   or a.get('washer.fault') or a.get('miio_code')
+                   or 'Không có mã lỗi riêng' }}
+          - action: zalo_bot.send_message
+            data:
+              type: '1'
+              message: |-
+                ⚠️ **Máy giặt Mijia phát hiện lỗi**
+                ---------------------------
+                ⚠️ Nội dung lỗi: **{{ ten_loi }}**
+                🔧 Mã lỗi: **{{ ma_loi }}**
+                🔄 Trạng thái hiện tại: **{{ status_label }}**
+                🚪 Cửa: **{{ door_label }}**
+                🕘 Thời gian: **{{ now().strftime('%H:%M %d/%m/%Y') }}**
+              thread_id: '3806039893802299300'
+              account_selection: '+84376861184'
+
+      - conditions:
+          - condition: template
+            value_template: >-
+              {{ trigger.id == 'door'
+                 and door_group in ['open', 'closed', 'locked']
+                 and door_group != previous_door_group }}
+        sequence:
+          - action: zalo_bot.send_message
+            data:
+              type: '1'
+              message: |-
+                🚪 **Trạng thái cửa máy giặt thay đổi**
+                ---------------------------
+                Cửa: **{{ door_label }}**
+                🧺 Chu trình hiện tại: **{{ status_label }}**
+                ⏳ Còn lại: **{{ time_left_text }}**
+                🕘 Thời gian: **{{ now().strftime('%H:%M %d/%m/%Y') }}**
+              thread_id: '3806039893802299300'
+              account_selection: '+84376861184'
+
+      - conditions:
+          - condition: template
+            value_template: >-
+              {{ trigger.id == 'run_status'
+                 and run_status in ['performing scheduled task', 'delay']
+                 and previous_run_status != run_status }}
+        sequence:
+          - action: zalo_bot.send_message
+            data:
+              type: '1'
+              message: |-
+                ⏳ **Máy giặt Mijia đã nhận lịch giặt**
+                ---------------------------
+                Trạng thái: **{{ status_label }}**
+                📋 Chương trình: **{{ program_text }}**
+                ⏱️ Thời gian dự kiến còn lại: **{{ time_left_text }}**
+                🕘 Thời gian: **{{ now().strftime('%H:%M %d/%m/%Y') }}**
+              thread_id: '3806039893802299300'
+              account_selection: '+84376861184'
+
+      - conditions:
+          - condition: template
+            value_template: >-
+              {{ not (tracking_enabled | bool)
+                 and ((trigger.id == 'run_status' and run_status in [
+                   'weighing', 'prewashing', 'soaking', 'washing', 'rinsing',
+                   'spinning', 'drying', 'cooling after drying',
+                   'waiting blow and shake', 'blowing and shaking',
+                   'steam sterilization', 'clothing care', 'anti crease soaking'
+                 ]) or (trigger.id == 'washer_status' and washer_status == 'busy')) }}
+        sequence:
+          - action: input_datetime.set_datetime
+            target:
+              entity_id: input_datetime.may_giat_thoi_gian_bat_dau
+            data:
+              timestamp: "{{ now().timestamp() }}"
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.may_giat_dang_theo_doi_chu_trinh
+          - delay:
+              seconds: 2
+          - action: zalo_bot.send_message
+            data:
+              type: '1'
+              message: "{{ thong_bao_chu_trinh }}"
+              thread_id: '3806039893802299300'
+              account_selection: '+84376861184'
+
+      - conditions:
+          - condition: template
+            value_template: >-
+              {{ (trigger.id == 'run_status' and run_status in
+                    ['washing completed', 'clean cavity completed'])
+                 or (trigger.id == 'washer_status' and washer_status == 'completed') }}
+          - condition: state
+            entity_id: input_boolean.may_giat_dang_theo_doi_chu_trinh
+            state: 'on'
+        sequence:
+          - delay:
+              seconds: 10
+          - condition: template
+            value_template: >-
+              {{ states('sensor.mibx5_f29gl_d26c_run_status') in
+                   ['washing completed', 'clean cavity completed']
+                 or is_state('sensor.mibx5_f29gl_d26c_washer', 'completed') }}
+          - variables:
+              bat_dau_timestamp: >-
+                {{ as_timestamp(states('input_datetime.may_giat_thoi_gian_bat_dau'), 0) | float(0) }}
+              ket_thuc_timestamp: "{{ now().timestamp() }}"
+          - variables:
+              tong_phut: >-
+                {{ [(((ket_thuc_timestamp | float(0)) - (bat_dau_timestamp | float(0))) / 60) | round(0) | int, 0] | max }}
+              bat_dau_text: >-
+                {% if bat_dau_timestamp | float(0) > 0 %}
+                  {{ as_datetime(bat_dau_timestamp | float(0)).strftime('%H:%M %d/%m/%Y') }}
+                {% else %}Chưa xác định{% endif %}
+              ket_thuc_text: "{{ now().strftime('%H:%M %d/%m/%Y') }}"
+              thoi_gian_thuc_te: >-
+                {% set p = tong_phut | int(0) %}
+                {% if bat_dau_timestamp | float(0) <= 0 %}Chưa xác định
+                {% elif p >= 60 %}
+                  {{ p // 60 }} giờ{% if p % 60 > 0 %} {{ p % 60 }} phút{% endif %}
+                {% else %}{{ p }} phút{% endif %}
+          - action: zalo_bot.send_message
+            data:
+              type: '1'
+              message: |-
+                ✅ **Máy giặt Mijia đã hoàn thành**
+                ---------------------------
+                ✅ Trạng thái: **{{ status_label }}**
+                📋 Chương trình: **{{ program_text }}**
+                ▶️ Bắt đầu: **{{ bat_dau_text }}**
+                🏁 Kết thúc: **{{ ket_thuc_text }}**
+                ⏱️ Thời gian thực tế: **{{ thoi_gian_thuc_te }}**
+
+                🔢 Số lần đã giặt: **{{ states('sensor.mibx5_f29gl_d26c_has_washed_times') }} {{ state_attr('sensor.mibx5_f29gl_d26c_has_washed_times', 'unit_of_measurement') or 'lần' }}**
+                💧 Nước máy báo: **{{ states('sensor.mibx5_f29gl_d26c_water_consumption') }} {{ state_attr('sensor.mibx5_f29gl_d26c_water_consumption', 'unit_of_measurement') or 'L' }}**
+                ⚡ Điện máy báo: **{{ states('sensor.mibx5_f29gl_d26c_power_consumption') }} {{ state_attr('sensor.mibx5_f29gl_d26c_power_consumption', 'unit_of_measurement') or 'đơn vị máy báo' }}**
+
+                🔋 Dòng điện: **{{ dong_dien }}**
+                🔌 Điện áp: **{{ dien_ap }}**
+                ⚡ Công suất: **{{ cong_suat }}**
+                📅 Điện hôm nay: **{{ states('sensor.tongou_may_giat_t4_daily_consumption_1') }} {{ state_attr('sensor.tongou_may_giat_t4_daily_consumption_1', 'unit_of_measurement') or 'kWh' }}**
+                📊 Điện tháng này: **{{ states('sensor.tongou_may_giat_t4_monthly_consumption_1') }} {{ state_attr('sensor.tongou_may_giat_t4_monthly_consumption_1', 'unit_of_measurement') or 'kWh' }}**
+              thread_id: '3806039893802299300'
+              account_selection: '+84376861184'
+          - action: tts.speak
+            target:
+              entity_id: tts.wyoming_vietnamese
+            data:
+              cache: true
+              media_player_entity_id: "{{ states('sensor.speaker_to_room_status') }}"
+              message: >-
+                Máy giặt đã hoàn thành. Chương trình {{ program_text }}.
+                Bắt đầu lúc {{ bat_dau_text }}, kết thúc lúc {{ ket_thuc_text }}.
+                Thời gian thực tế {{ thoi_gian_thuc_te }}.
+                Điện hôm nay {{ states('sensor.tongou_may_giat_t4_daily_consumption_1') }}
+                {{ state_attr('sensor.tongou_may_giat_t4_daily_consumption_1', 'unit_of_measurement') or 'kWh' }}.
+              language: vi
+              options:
+                voice: maichi
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.may_giat_dang_theo_doi_chu_trinh
+
+      - conditions:
+          - condition: template
+            value_template: >-
+              {{ trigger.id == 'washer_status'
+                 and washer_status in ['off', 'idle']
+                 and previous_washer_status not in ['', 'off', 'idle', 'completed']
+                 and (tracking_enabled | bool)
+                 and run_status not in ['washing completed', 'clean cavity completed'] }}
+        sequence:
+          - action: zalo_bot.send_message
+            data:
+              type: '1'
+              message: |-
+                ⏹️ **Máy giặt đã dừng trước khi hoàn tất**
+                ---------------------------
+                Trạng thái cuối: **{{ status_label }}**
+                ⏳ Thời gian còn lại: **{{ time_left_text }}**
+                🕘 Thời gian: **{{ now().strftime('%H:%M %d/%m/%Y') }}**
+              thread_id: '3806039893802299300'
+              account_selection: '+84376861184'
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.may_giat_dang_theo_doi_chu_trinh
+
+      - conditions:
+          - condition: template
+            value_template: >-
+              {{ trigger.id == 'washer_status'
+                 and washer_status == 'paused'
+                 and previous_washer_status != 'paused' }}
+        sequence:
+          - action: zalo_bot.send_message
+            data:
+              type: '1'
+              message: |-
+                ⏸️ **Máy giặt đã tạm dừng**
+                ---------------------------
+                Chu trình: **{{ status_label }}**
+                ⏳ Thời gian còn lại: **{{ time_left_text }}**
+                🕘 Thời gian: **{{ now().strftime('%H:%M %d/%m/%Y') }}**
+              thread_id: '3806039893802299300'
+              account_selection: '+84376861184'
+
+      - conditions:
+          - condition: template
+            value_template: >-
+              {{ trigger.id == 'washer_status'
+                 and washer_status == 'busy'
+                 and previous_washer_status == 'paused' }}
+        sequence:
+          - action: zalo_bot.send_message
+            data:
+              type: '1'
+              message: |-
+                ▶️ **Máy giặt tiếp tục hoạt động**
+                ---------------------------
+                Chu trình: **{{ status_label }}**
+                ⏳ Thời gian còn lại: **{{ time_left_text }}**
+                🕘 Thời gian: **{{ now().strftime('%H:%M %d/%m/%Y') }}**
+              thread_id: '3806039893802299300'
+              account_selection: '+84376861184'
+
+      - conditions:
+          - condition: template
+            value_template: >-
+              {{ trigger.id == 'run_status'
+                 and run_status not in ['', 'unknown', 'unavailable', 'none',
+                                         'not run', 'washing completed',
+                                         'clean cavity completed']
+                 and previous_run_status != run_status
+                 and (tracking_enabled | bool) }}
+        sequence:
+          - delay:
+              seconds: 2
+          - action: zalo_bot.send_message
+            data:
+              type: '1'
+              message: "{{ thong_bao_chu_trinh }}"
+              thread_id: '3806039893802299300'
+              account_selection: '+84376861184'
+mode: queued
+max: 30
